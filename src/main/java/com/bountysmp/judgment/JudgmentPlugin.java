@@ -19,6 +19,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 
 public class JudgmentPlugin extends JavaPlugin {
@@ -66,15 +68,15 @@ public class JudgmentPlugin extends JavaPlugin {
                 return player != null && player.getWorld().getEnvironment() == org.bukkit.World.Environment.NETHER;
             }, getLogger());
         pvpPresentation = new PvpPresentation(pvpService);
+        Predicate<UUID> inCombat = id -> judgmentService.getCombatTag(id).isPresent();
         combatItemCooldownManager = new CombatItemCooldownManager(
             new CombatItemCooldownStore(getDataFolder().toPath().resolve("combat-item-cooldowns.yml")),
-            () -> combatItemSettings, id -> judgmentService.getCombatTag(id).isPresent(),
-            System::currentTimeMillis, getLogger());
+            () -> combatItemSettings, inCombat, System::currentTimeMillis, getLogger());
         settingsGui = new SettingsGui(this, () -> settings, this::setCombatTagMillis, this::setPromptTimeoutMillis,
             this::setInvisibleKillerObfuscation,
             () -> pvpSettings, this::setPvpSettings,
             () -> combatItemSettings, this::setCombatItemSetting, this::setCombatItemScope,
-            this::setCombatItemDamageModifier,
+            this::setPearlRange, this::setCombatItemDamageModifier,
             this::setRequireLanding, this::setItemCooldownBossBars, this::setCombatTimerBossBar,
             () -> enchantmentSettings, this::setEnchantmentSettings);
         enchantmentController = new EnchantmentController(this, () -> enchantmentSettings);
@@ -101,6 +103,7 @@ public class JudgmentPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
             new CombatItemListener(this, combatItemCooldownManager, nativeWeaponCooldownController, attribution,
                 judgmentService::isExecutingPunishment), this);
+        getServer().getPluginManager().registerEvents(new PearlRangeListener(this, () -> combatItemSettings, inCombat), this);
         combatBossBarController = new CombatBossBarController(this, judgmentService, combatItemCooldownManager,
             () -> combatItemSettings, () -> settings);
         pvpPresentation.refreshAll();
@@ -205,6 +208,13 @@ public class JudgmentPlugin extends JavaPlugin {
     private void setCombatItemDamageModifier(CombatItemAction action, Double modifier) {
         combatItemSettings = combatItemSettings.withDamageModifier(action, modifier);
         getConfig().set(CombatItemSettings.DAMAGE_MODIFIER_CONFIG_ROOT + "." + action.configKey(), modifier);
+        saveConfig();
+    }
+
+    private void setPearlRange(double blocks, CombatItemScope scope) {
+        combatItemSettings = combatItemSettings.withPearlRange(blocks, scope);
+        getConfig().set(CombatItemSettings.PEARL_RANGE_BLOCKS_CONFIG, blocks);
+        getConfig().set(CombatItemSettings.PEARL_RANGE_SCOPE_CONFIG, scope.configValue());
         saveConfig();
     }
 

@@ -11,8 +11,12 @@ public final class CombatItemSettings {
     public static final String SCOPE_CONFIG_ROOT = "combat-item-scopes";
     public static final String DAMAGE_MODIFIER_CONFIG_ROOT = "combat-item-damage-modifiers";
     public static final String REQUIRE_LANDING_CONFIG = "combat-item-require-landing";
+    public static final String PEARL_RANGE_BLOCKS_CONFIG = "ender-pearl-range.max-horizontal-blocks";
+    public static final String PEARL_RANGE_SCOPE_CONFIG = "ender-pearl-range.scope";
     private final Map<CombatItemAction, CombatItemRule> rules;
     private final boolean requireLanding;
+    private final double pearlRangeBlocks;
+    private final CombatItemScope pearlRangeScope;
 
     public CombatItemSettings(Map<CombatItemAction, Double> seconds) {
         this(seconds, Map.of());
@@ -32,13 +36,25 @@ public final class CombatItemSettings {
     public CombatItemSettings(Map<CombatItemAction, Double> seconds,
                               Map<CombatItemAction, CombatItemScope> scopes,
                               Map<CombatItemAction, Double> damageModifiers, boolean requireLanding) {
+        this(toRules(seconds, scopes, damageModifiers), requireLanding, 0.0, CombatItemScope.PVP_ONLY);
+    }
+
+    private CombatItemSettings(Map<CombatItemAction, CombatItemRule> rules, boolean requireLanding,
+                               double pearlRangeBlocks, CombatItemScope pearlRangeScope) {
+        this.rules = Map.copyOf(rules);
         this.requireLanding = requireLanding;
+        this.pearlRangeBlocks = pearlRangeBlocks;
+        this.pearlRangeScope = pearlRangeScope;
+    }
+
+    private static Map<CombatItemAction, CombatItemRule> toRules(Map<CombatItemAction, Double> seconds,
+            Map<CombatItemAction, CombatItemScope> scopes, Map<CombatItemAction, Double> damageModifiers) {
         EnumMap<CombatItemAction, CombatItemRule> copy = new EnumMap<>(CombatItemAction.class);
         for (CombatItemAction action : CombatItemAction.values())
             copy.put(action, new CombatItemRule(seconds.getOrDefault(action, 0.0),
                 scopes.getOrDefault(action, CombatItemScope.PVP_ONLY),
                 damageModifiers.getOrDefault(action, 1.0)));
-        this.rules = Map.copyOf(copy);
+        return copy;
     }
 
     public static CombatItemSettings defaults() { return new CombatItemSettings(Map.of()); }
@@ -51,19 +67,13 @@ public final class CombatItemSettings {
             String path = CONFIG_ROOT + "." + action.configKey();
             Object raw = config.get(path);
             double value = raw instanceof Number number ? number.doubleValue() : 0.0;
-            if (raw != null && (!(raw instanceof Number) || !valid(value))) {
+            if (raw != null && (!(raw instanceof Number) || !validCooldown(action, value))) {
                 logger.warning("Invalid " + path + "; using 0 seconds.");
                 value = 0.0;
             }
             values.put(action, value);
             String scopePath = SCOPE_CONFIG_ROOT + "." + action.configKey();
-            String rawScope = config.getString(scopePath);
-            CombatItemScope scope = CombatItemScope.parse(rawScope);
-            if (scope == null) {
-                logger.warning("Invalid " + scopePath + "; using pvp.");
-                scope = CombatItemScope.PVP_ONLY;
-            }
-            scopes.put(action, scope);
+            scopes.put(action, readScope(config, logger, scopePath));
             double damageModifier = 1.0;
             if (action.explosive()) {
                 String modifierPath = DAMAGE_MODIFIER_CONFIG_ROOT + "." + action.configKey();
@@ -76,13 +86,35 @@ public final class CombatItemSettings {
             }
             damageModifiers.put(action, damageModifier);
         }
-        return new CombatItemSettings(values, scopes, damageModifiers, config.getBoolean(REQUIRE_LANDING_CONFIG, false));
+        Object rawRange = config.get(PEARL_RANGE_BLOCKS_CONFIG);
+        double range = rawRange instanceof Number number ? number.doubleValue() : 0.0;
+        if (rawRange != null && (!(rawRange instanceof Number) || !validNonnegative(range))) {
+            logger.warning("Invalid " + PEARL_RANGE_BLOCKS_CONFIG + "; using unlimited range.");
+            range = 0.0;
+        }
+        return new CombatItemSettings(toRules(values, scopes, damageModifiers),
+            config.getBoolean(REQUIRE_LANDING_CONFIG, false), range, readScope(config, logger, PEARL_RANGE_SCOPE_CONFIG));
+    }
+
+    private static CombatItemScope readScope(FileConfiguration config, Logger logger, String path) {
+        CombatItemScope scope = CombatItemScope.parse(config.getString(path));
+        if (scope != null) return scope;
+        logger.warning("Invalid " + path + "; using pvp.");
+        return CombatItemScope.PVP_ONLY;
     }
 
     public boolean requireLanding() { return requireLanding; }
 
     public CombatItemSettings withRequireLanding(boolean enabled) {
-        return copyRules(null, null, enabled);
+        return new CombatItemSettings(rules, enabled, pearlRangeBlocks, pearlRangeScope);
+    }
+
+    public double pearlRangeBlocks() { return pearlRangeBlocks; }
+    public CombatItemScope pearlRangeScope() { return pearlRangeScope; }
+
+    public CombatItemSettings withPearlRange(double blocks, CombatItemScope scope) {
+        if (!validNonnegative(blocks)) throw new IllegalArgumentException("Pearl range must be finite and nonnegative");
+        return new CombatItemSettings(rules, requireLanding, blocks, scope);
     }
 
     public CombatItemRule rule(CombatItemAction action) { return rules.get(action); }
@@ -91,7 +123,7 @@ public final class CombatItemSettings {
     public double damageModifier(CombatItemAction action) { return rule(action).damageModifier(); }
 
     public CombatItemSettings with(CombatItemAction action, double value) {
-        if (!valid(value)) throw new IllegalArgumentException("Cooldown must be -1 or a finite nonnegative number");
+        if (!validCooldown(action, value)) throw new IllegalArgumentException("Invalid cooldown for " + action.displayName());
         return withRule(action, new CombatItemRule(value, scope(action), damageModifier(action)));
     }
 
@@ -106,20 +138,13 @@ public final class CombatItemSettings {
     }
 
     private CombatItemSettings withRule(CombatItemAction changed, CombatItemRule rule) {
-        return copyRules(changed, rule, requireLanding);
+        EnumMap<CombatItemAction, CombatItemRule> copy = new EnumMap<>(rules);
+        copy.put(changed, rule);
+        return new CombatItemSettings(copy, requireLanding, pearlRangeBlocks, pearlRangeScope);
     }
 
-    private CombatItemSettings copyRules(CombatItemAction changed, CombatItemRule rule, boolean landing) {
-        EnumMap<CombatItemAction, Double> values = new EnumMap<>(CombatItemAction.class);
-        EnumMap<CombatItemAction, CombatItemScope> scopes = new EnumMap<>(CombatItemAction.class);
-        EnumMap<CombatItemAction, Double> damageModifiers = new EnumMap<>(CombatItemAction.class);
-        for (CombatItemAction action : CombatItemAction.values()) {
-            CombatItemRule selected = action == changed ? rule : rules.get(action);
-            values.put(action, selected.seconds());
-            scopes.put(action, selected.scope());
-            damageModifiers.put(action, selected.damageModifier());
-        }
-        return new CombatItemSettings(values, scopes, damageModifiers, landing);
+    private static boolean validCooldown(CombatItemAction action, double value) {
+        return action == CombatItemAction.PEARLS_AFTER_MOBILITY ? validNonnegative(value) : valid(value);
     }
 
     public static boolean valid(double value) {
@@ -127,6 +152,10 @@ public final class CombatItemSettings {
     }
 
     public static boolean validDamageModifier(double value) {
+        return validNonnegative(value);
+    }
+
+    public static boolean validNonnegative(double value) {
         return Double.isFinite(value) && value >= 0.0;
     }
 }

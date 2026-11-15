@@ -57,7 +57,7 @@ values start their cooldown when fired, while `-1` prevents loading fireworks.
 Harming I and II arrows share the `harming-arrows` rule and cooldown across bows and
 crossbows. It applies when fired, including preloaded crossbows and custom arrows with
 instant-damage effects. A Multishot volley counts as one use. Bans and cooldowns block
-harming shots without restricting ordinary arrows or fireworks. Each rule accepts
+harming shots without restricting ordinary arrows or fireworks. Ordinary item rules accept
 `-1` to ban the action, `0` for unrestricted use (the default), or a positive decimal
 number of cooldown seconds. Leaving combat, dying, disconnecting, or restarting the
 server clears active PvP-only item cooldowns. Optional settings show the combat timer and
@@ -67,6 +67,21 @@ Each item rule also has a scope. `PVP ONLY` applies while combat tagged and clea
 timer on combat exit. `GLOBAL` applies everywhere and persists its timer through
 reconnects and restarts. In the item grid, left-click edits the cooldown and right-click
 toggles the scope.
+
+Open **Combat Rules → Ender Pearls** to manage the existing pearl cooldown or ban and
+two additional controls. Each has its own Combat Only or Global scope.
+
+- **Maximum Horizontal Distance** measures from the player's position when the pearl
+  lands to its destination in the same world. An over-limit teleport is canceled and
+  a pearl consumed on throw is returned. If the inventory is full, the pearl drops
+  at the player's feet with pickup reserved for that player. Set
+  `ender-pearl-range.max-horizontal-blocks` to `0` for unlimited range and
+  `ender-pearl-range.scope` to `pvp` or `global`. Pearls thrown before this feature
+  was installed lack the consumption record required for a refund.
+- **Cooldown After Riptide or Lunge** starts or refreshes a shared timer whenever
+  either ability succeeds. It blocks new pearl throws while active. Set
+  `combat-item-cooldowns.ender-pearls-after-mobility` to `0` to disable it or to a
+  positive number of seconds. Set its scope under `combat-item-scopes`.
 
 Banned explosives cannot damage other players when credited to a player, including the
 opening hit before combat tagging. This covers TNT, TNT minecarts, crystals, beds, and
@@ -287,10 +302,14 @@ bossbars:
   item-cooldowns: false
   combat-timer: false
 combat-item-require-landing: false
+ender-pearl-range:
+  max-horizontal-blocks: 0
+  scope: pvp
 combat-item-cooldowns:
   elytra: 0
   fireworks: 0
   ender-pearls: 0
+  ender-pearls-after-mobility: 0
   mace-smash: 0
   riptide: 0
   lunge: 0
@@ -305,6 +324,7 @@ combat-item-scopes:
   elytra: pvp
   fireworks: pvp
   ender-pearls: pvp
+  ender-pearls-after-mobility: pvp
   mace-smash: pvp
   riptide: pvp
   lunge: pvp

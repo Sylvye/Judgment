@@ -55,12 +55,17 @@ public final class SettingsGui {
     private static final int PVP_MODULE_SLOT = 4;
     private static final int COMBAT_RULE_BOSS_BAR_SLOT = 4;
     private static final int COMBAT_RULE_BACK_SLOT = 49;
+    private static final int COMBAT_RULE_PEARLS_SLOT = 13;
+    private static final int PEARL_COOLDOWN_SLOT = 11;
+    private static final int PEARL_RANGE_SLOT = 13;
+    private static final int PEARL_MOBILITY_SLOT = 15;
+    private static final String PEARL_RANGE_PROMPT = "Enter a nonnegative distance in blocks, 0 for unlimited, or cancel.";
+    private static final String PEARL_MOBILITY_PROMPT = "Enter a nonnegative cooldown in seconds, 0 to disable, or cancel.";
     private static final CombatItemAction[] MANAGED_ACTIONS = {
-        CombatItemAction.ELYTRA, CombatItemAction.FIREWORKS, CombatItemAction.ENDER_PEARLS,
-        CombatItemAction.MACE_SMASH, CombatItemAction.RIPTIDE, CombatItemAction.LUNGE,
+        CombatItemAction.ELYTRA, CombatItemAction.FIREWORKS, CombatItemAction.MACE_SMASH, CombatItemAction.RIPTIDE, CombatItemAction.LUNGE,
         CombatItemAction.FIREWORK_CROSSBOWS, CombatItemAction.HARMING_ARROWS
     };
-    private static final int[] MANAGED_SLOTS = {11, 12, 13, 14, 15, 16, 22, 23};
+    private static final int[] MANAGED_SLOTS = {11, 12, 14, 15, 16, 22, 23};
     private static final CombatItemAction[] EXPLOSIVE_ACTIONS = {
         CombatItemAction.TNT, CombatItemAction.TNT_MINECARTS, CombatItemAction.BEDS,
         CombatItemAction.RESPAWN_ANCHORS, CombatItemAction.END_CRYSTALS
@@ -77,6 +82,7 @@ public final class SettingsGui {
     private final Supplier<CombatItemSettings> combatItemSettings;
     private final BiConsumer<CombatItemAction, Double> combatItemUpdater;
     private final BiConsumer<CombatItemAction, CombatItemScope> combatItemScopeUpdater;
+    private final BiConsumer<Double, CombatItemScope> pearlRangeUpdater;
     private final BiConsumer<CombatItemAction, Double> damageModifierUpdater;
     private final Consumer<Boolean> requireLandingUpdater;
     private final Consumer<Boolean> itemCooldownBossBarUpdater;
@@ -92,6 +98,7 @@ public final class SettingsGui {
                        Supplier<CombatItemSettings> combatItemSettings,
                        BiConsumer<CombatItemAction, Double> combatItemUpdater,
                        BiConsumer<CombatItemAction, CombatItemScope> combatItemScopeUpdater,
+                       BiConsumer<Double, CombatItemScope> pearlRangeUpdater,
                        BiConsumer<CombatItemAction, Double> damageModifierUpdater,
                        Consumer<Boolean> requireLandingUpdater,
                        Consumer<Boolean> itemCooldownBossBarUpdater,
@@ -108,6 +115,7 @@ public final class SettingsGui {
         this.combatItemSettings = combatItemSettings;
         this.combatItemUpdater = combatItemUpdater;
         this.combatItemScopeUpdater = combatItemScopeUpdater;
+        this.pearlRangeUpdater = pearlRangeUpdater;
         this.damageModifierUpdater = damageModifierUpdater;
         this.requireLandingUpdater = requireLandingUpdater;
         this.itemCooldownBossBarUpdater = itemCooldownBossBarUpdater;
@@ -277,25 +285,59 @@ public final class SettingsGui {
             Component.text("Explosives", NamedTextColor.RED), List.of(Component.text("Cooldown, scope, and player-damage controls."))));
         for (int index = 0; index < MANAGED_ACTIONS.length; index++)
             inventory.setItem(MANAGED_SLOTS[index], combatRuleItem(MANAGED_ACTIONS[index]));
+        inventory.setItem(COMBAT_RULE_PEARLS_SLOT, GuiItems.namedItem(Material.ENDER_PEARL,
+            Component.text("Ender Pearls", NamedTextColor.AQUA),
+            List.of(Component.text("Cooldown, ban, range, and Riptide or Lunge controls."), Component.text("Click to open."))));
         for (int index = 0; index < EXPLOSIVE_ACTIONS.length; index++)
             inventory.setItem(EXPLOSIVE_SLOTS[index], combatRuleItem(EXPLOSIVE_ACTIONS[index]));
         inventory.setItem(COMBAT_RULE_BACK_SLOT, backItem());
         admin.openInventory(inventory);
     }
 
+    private void openPearls(Player admin) {
+        if (!authorized(admin)) return;
+        PearlMenuHolder holder = new PearlMenuHolder();
+        Inventory inventory = Bukkit.createInventory(holder, MODULE_SIZE, Component.text("Ender Pearls", NamedTextColor.AQUA));
+        holder.setInventory(inventory);
+        inventory.setItem(PEARL_COOLDOWN_SLOT, combatRuleItem(CombatItemAction.ENDER_PEARLS));
+        inventory.setItem(PEARL_MOBILITY_SLOT, combatRuleItem(CombatItemAction.PEARLS_AFTER_MOBILITY));
+        CombatItemSettings rules = combatItemSettings.get();
+        double blocks = rules.pearlRangeBlocks();
+        String range = blocks == 0.0 ? "UNLIMITED" : formatNumber(blocks) + " blocks";
+        inventory.setItem(PEARL_RANGE_SLOT, GuiItems.namedItem(Material.COMPASS,
+            Component.text("Maximum Horizontal Distance: " + range, settingColor(blocks)),
+            List.of(scopeLore(rules.pearlRangeScope(), true),
+                Component.text("Measured from your position when the pearl lands."),
+                Component.text("Left-click: edit distance."), Component.text("Right-click: toggle scope."))));
+        inventory.setItem(BACK_SLOT, GuiItems.namedItem(Material.BARRIER, Component.text("Back", NamedTextColor.GRAY),
+            List.of(Component.text("Return to Combat Rules."))));
+        admin.openInventory(inventory);
+    }
+
     private org.bukkit.inventory.ItemStack combatRuleItem(CombatItemAction action) {
         CombatItemSettings settings = combatItemSettings.get();
         double seconds = settings.seconds(action);
+        boolean postMobility = action == CombatItemAction.PEARLS_AFTER_MOBILITY;
         java.util.ArrayList<Component> lore = new java.util.ArrayList<>();
-        lore.add(Component.text("Scope: " + settings.scope(action).displayName(),
-            settings.scope(action) == CombatItemScope.GLOBAL ? NamedTextColor.GOLD : NamedTextColor.AQUA));
+        lore.add(scopeLore(settings.scope(action), action == CombatItemAction.ENDER_PEARLS || postMobility));
         if (action.explosive()) lore.add(Component.text("Player damage: " + formatNumber(settings.damageModifier(action)) + "x", NamedTextColor.RED));
-        lore.add(Component.text("-1 = banned, 0 = unrestricted, positive = cooldown seconds."));
+        lore.add(Component.text(postMobility ? "0 = off, positive = cooldown seconds."
+            : "-1 = banned, 0 = unrestricted, positive = cooldown seconds."));
         lore.add(Component.text("Left-click: edit cooldown."));
         lore.add(Component.text("Right-click: toggle scope."));
         if (action.explosive()) lore.add(Component.text("Shift-left-click: edit player damage."));
-        return GuiItems.namedItem(combatRuleIcon(action),
-            Component.text(action.displayName() + ": " + formatCombatItemSetting(seconds), settingColor(seconds)), lore);
+        String label = switch (action) {
+            case ENDER_PEARLS -> "Pearl Cooldown / Ban";
+            case PEARLS_AFTER_MOBILITY -> "Cooldown After Riptide or Lunge";
+            default -> action.displayName();
+        };
+        String value = postMobility && seconds == 0.0 ? "OFF" : formatCombatItemSetting(seconds);
+        return GuiItems.namedItem(combatRuleIcon(action), Component.text(label + ": " + value, settingColor(seconds)), lore);
+    }
+
+    private static Component scopeLore(CombatItemScope scope, boolean pearlRule) {
+        String label = pearlRule && scope == CombatItemScope.PVP_ONLY ? "COMBAT ONLY" : scope.displayName();
+        return Component.text("Scope: " + label, scope == CombatItemScope.GLOBAL ? NamedTextColor.GOLD : NamedTextColor.AQUA);
     }
 
     private static ItemStack combatRuleIcon(CombatItemAction action) {
@@ -324,6 +366,7 @@ public final class SettingsGui {
         else if (holder instanceof CombatLogMenuHolder) handleCombatLogClick(admin, rawSlot);
         else if (holder instanceof PvpTagsMenuHolder) handlePvpClick(admin, rawSlot);
         else if (holder instanceof CombatItemMenuHolder) handleCombatRuleClick(admin, rawSlot, clickType);
+        else if (holder instanceof PearlMenuHolder) handlePearlClick(admin, rawSlot, clickType);
         else if (holder instanceof EnchantmentMenuHolder enchantments) handleEnchantmentClick(admin, rawSlot, enchantments);
     }
 
@@ -402,17 +445,43 @@ public final class SettingsGui {
             open(admin);
             return;
         }
-        CombatItemAction action = combatItemActionAt(slot);
+        if (slot == COMBAT_RULE_PEARLS_SLOT) {
+            openPearls(admin);
+            return;
+        }
+        handleItemRuleClick(admin, combatItemActionAt(slot), clickType, MenuSection.COMBAT_RULES);
+    }
+
+    private void handlePearlClick(Player admin, int slot, ClickType clickType) {
+        switch (slot) {
+            case BACK_SLOT -> openCombatItems(admin);
+            case PEARL_COOLDOWN_SLOT -> handleItemRuleClick(admin, CombatItemAction.ENDER_PEARLS, clickType, MenuSection.PEARLS);
+            case PEARL_MOBILITY_SLOT -> handleItemRuleClick(admin, CombatItemAction.PEARLS_AFTER_MOBILITY, clickType, MenuSection.PEARLS);
+            case PEARL_RANGE_SLOT -> {
+                if (clickType.isRightClick()) {
+                    CombatItemSettings rules = combatItemSettings.get();
+                    pearlRangeUpdater.accept(rules.pearlRangeBlocks(), rules.pearlRangeScope().toggled());
+                    openPearls(admin);
+                } else if (clickType.isLeftClick()) {
+                    beginEdit(admin, new PendingEdit(PendingInput.PEARL_RANGE, null, MenuSection.PEARLS), PEARL_RANGE_PROMPT);
+                }
+            }
+            default -> { }
+        }
+    }
+
+    private void handleItemRuleClick(Player admin, CombatItemAction action, ClickType clickType, MenuSection menu) {
         if (action == null) return;
         if (action.explosive() && clickType.isShiftClick() && clickType.isLeftClick()) {
-            beginEdit(admin, new PendingEdit(PendingInput.EXPLOSIVE_DAMAGE, action, MenuSection.COMBAT_RULES),
+            beginEdit(admin, new PendingEdit(PendingInput.EXPLOSIVE_DAMAGE, action, menu),
                 "Enter a nonnegative player-damage multiplier such as 0, 0.5, or 1, or cancel.");
         } else if (clickType.isRightClick()) {
             combatItemScopeUpdater.accept(action, combatItemSettings.get().scope(action).toggled());
-            openCombatItems(admin);
+            reopen(admin, menu);
         } else if (clickType.isLeftClick()) {
-            beginEdit(admin, new PendingEdit(PendingInput.COMBAT_ITEM, action, MenuSection.COMBAT_RULES),
-                "Enter -1 to ban, 0 for no cooldown, or positive cooldown seconds, or cancel.");
+            beginEdit(admin, new PendingEdit(PendingInput.COMBAT_ITEM, action, menu),
+                action == CombatItemAction.PEARLS_AFTER_MOBILITY ? PEARL_MOBILITY_PROMPT
+                    : "Enter -1 to ban, 0 for no cooldown, or positive cooldown seconds, or cancel.");
         }
     }
 
@@ -448,13 +517,25 @@ public final class SettingsGui {
             return;
         }
         if (edit.input() == PendingInput.COMBAT_ITEM) {
-            Double seconds = parseCombatItemSeconds(message);
+            boolean postMobility = edit.action() == CombatItemAction.PEARLS_AFTER_MOBILITY;
+            Double seconds = postMobility ? parseNonnegativeNumber(message) : parseCombatItemSeconds(message);
             if (seconds == null || edit.action() == null) {
-                retry(admin, edit, "Enter -1, 0, or a positive number of seconds, or cancel.");
+                retry(admin, edit, postMobility ? PEARL_MOBILITY_PROMPT : "Enter -1, 0, or a positive number of seconds, or cancel.");
                 return;
             }
             combatItemUpdater.accept(edit.action(), seconds);
             admin.sendMessage(Component.text("Updated " + edit.action().displayName() + " combat rule.", NamedTextColor.GREEN));
+            reopen(admin, edit.returnMenu());
+            return;
+        }
+        if (edit.input() == PendingInput.PEARL_RANGE) {
+            Double blocks = parseNonnegativeNumber(message);
+            if (blocks == null) {
+                retry(admin, edit, PEARL_RANGE_PROMPT);
+                return;
+            }
+            pearlRangeUpdater.accept(blocks, combatItemSettings.get().pearlRangeScope());
+            admin.sendMessage(Component.text("Updated maximum pearl distance.", NamedTextColor.GREEN));
             reopen(admin, edit.returnMenu());
             return;
         }
@@ -506,6 +587,7 @@ public final class SettingsGui {
             case COMBAT_LOG -> openCombatLog(admin);
             case PVP_TAGS -> openPvpTags(admin);
             case COMBAT_RULES -> openCombatItems(admin);
+            case PEARLS -> openPearls(admin);
             case ENCHANTMENTS -> openEnchantments(admin, 0);
         }
     }
@@ -518,7 +600,7 @@ public final class SettingsGui {
     public static boolean isSettingsHolder(InventoryHolder holder) {
         return holder instanceof SettingsMenuHolder || holder instanceof CombatLogMenuHolder
             || holder instanceof PvpTagsMenuHolder || holder instanceof CombatItemMenuHolder
-            || holder instanceof EnchantmentMenuHolder;
+            || holder instanceof PearlMenuHolder || holder instanceof EnchantmentMenuHolder;
     }
 
     private boolean authorized(Player admin) {
@@ -552,9 +634,13 @@ public final class SettingsGui {
     }
 
     static Double parseDamageModifier(String raw) {
+        return parseNonnegativeNumber(raw);
+    }
+
+    private static Double parseNonnegativeNumber(String raw) {
         try {
             double value = Double.parseDouble(raw.trim());
-            return CombatItemSettings.validDamageModifier(value) ? value : null;
+            return CombatItemSettings.validNonnegative(value) ? value : null;
         } catch (NullPointerException | NumberFormatException exception) {
             return null;
         }
@@ -586,10 +672,10 @@ public final class SettingsGui {
     private static String onOff(boolean value) { return value ? "ON" : "OFF"; }
 
     private enum PendingInput {
-        COMBAT_TAG_DURATION, PROMPT_TIMEOUT_DURATION, PVP_COOLDOWN, PVP_DELAY, COMBAT_ITEM, EXPLOSIVE_DAMAGE, ENCHANTMENT
+        COMBAT_TAG_DURATION, PROMPT_TIMEOUT_DURATION, PVP_COOLDOWN, PVP_DELAY, COMBAT_ITEM, PEARL_RANGE, EXPLOSIVE_DAMAGE, ENCHANTMENT
     }
 
-    private enum MenuSection { COMBAT_LOG, PVP_TAGS, COMBAT_RULES, ENCHANTMENTS }
+    private enum MenuSection { COMBAT_LOG, PVP_TAGS, COMBAT_RULES, PEARLS, ENCHANTMENTS }
 
     private record PendingEdit(PendingInput input, CombatItemAction action, MenuSection returnMenu,
                                NamespacedKey enchantment, int page) {

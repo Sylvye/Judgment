@@ -8,6 +8,7 @@ public enum CombatItemAction {
     ELYTRA("elytra", "Elytra", Material.ELYTRA, false),
     FIREWORKS("fireworks", "Fireworks", Material.FIREWORK_ROCKET, false),
     ENDER_PEARLS("ender-pearls", "Ender Pearls", Material.ENDER_PEARL, false),
+    PEARLS_AFTER_MOBILITY("ender-pearls-after-mobility", "Pearls After Riptide or Lunge", Material.TRIDENT, false),
     MACE_SMASH("mace-smash", "Mace Smash", Material.MACE, false),
     RIPTIDE("riptide", "Riptide", Material.TRIDENT, false),
     LUNGE("lunge", "Lunge", Material.IRON_SPEAR, false),

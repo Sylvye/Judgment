@@ -76,6 +76,19 @@ class CombatItemSettingsTest {
             CombatItemSettings.fromConfig(config, Logger.getLogger("test")).scope(CombatItemAction.ELYTRA));
     }
 
+    @Test void newPearlRulesDefaultToDisabledAndRejectNegativeValues() {
+        YamlConfiguration config = new YamlConfiguration();
+        config.set(CombatItemSettings.PEARL_RANGE_BLOCKS_CONFIG, -5);
+        config.set("combat-item-cooldowns.ender-pearls-after-mobility", -1);
+        CombatItemSettings loaded = CombatItemSettings.fromConfig(config, Logger.getLogger("test"));
+        assertEquals(0.0, loaded.pearlRangeBlocks());
+        assertEquals(CombatItemScope.PVP_ONLY, loaded.pearlRangeScope());
+        assertEquals(0.0, loaded.seconds(CombatItemAction.PEARLS_AFTER_MOBILITY));
+        assertEquals(CombatItemScope.PVP_ONLY, loaded.scope(CombatItemAction.PEARLS_AFTER_MOBILITY));
+        assertThrows(IllegalArgumentException.class, () -> loaded.with(CombatItemAction.PEARLS_AFTER_MOBILITY, -1));
+        assertThrows(IllegalArgumentException.class, () -> loaded.withPearlRange(Double.NaN, CombatItemScope.GLOBAL));
+    }
+
     @Test void loadsAndUpdatesFiniteNonnegativeExplosiveDamageModifiers() {
         YamlConfiguration config = new YamlConfiguration();
         config.set("combat-item-damage-modifiers.tnt", 0.5);

@@ -61,9 +61,18 @@ public final class CombatItemCooldownManager {
             long elapsed = Math.max(0L, now - lastUse);
             if (elapsed < duration) return new Result(Outcome.COOLDOWN, duration - elapsed);
         }
+        recordUse(playerId, action, now);
+        return new Result(Outcome.ALLOWED, 0L);
+    }
+
+    void restart(UUID playerId, CombatItemAction action) {
+        if (settings.get().seconds(action) > 0.0 && applies(playerId, action))
+            recordUse(playerId, action, clock.getAsLong());
+    }
+
+    private void recordUse(UUID playerId, CombatItemAction action, long now) {
         lastUses.computeIfAbsent(playerId, ignored -> new EnumMap<>(CombatItemAction.class)).put(action, now);
         save();
-        return new Result(Outcome.ALLOWED, 0L);
     }
 
     /** Starts a cooldown after an action that itself created the player's combat tag. */

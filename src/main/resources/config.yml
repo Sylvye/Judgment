@@ -28,12 +28,19 @@ bossbars:
 # Does nothing when neither is banned. Pending restrictions survive reconnects/restarts.
 combat-item-require-landing: false
 
+# Maximum horizontal teleport distance at impact, in blocks. 0 is unlimited.
+ender-pearl-range:
+  max-horizontal-blocks: 0
+  scope: pvp
+
 # Banned explosives also cannot damage other players, including the opening PvP hit.
-# Combat-only item/action rules: -1 bans, 0 disables the cooldown, positive values are seconds.
+# Item/action rules: -1 bans, 0 disables the cooldown, positive values are seconds.
 combat-item-cooldowns:
   elytra: 0
   fireworks: 0
   ender-pearls: 0
+  # Shared delay after successful Riptide or Lunge. Accepts 0 or positive seconds.
+  ender-pearls-after-mobility: 0
   mace-smash: 0
   riptide: 0
   lunge: 0
@@ -50,6 +57,7 @@ combat-item-scopes:
   elytra: pvp
   fireworks: pvp
   ender-pearls: pvp
+  ender-pearls-after-mobility: pvp
   mace-smash: pvp
   riptide: pvp
   lunge: pvp

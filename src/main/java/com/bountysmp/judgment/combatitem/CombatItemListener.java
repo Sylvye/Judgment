@@ -84,8 +84,20 @@ public final class CombatItemListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onProjectile(PlayerLaunchProjectileEvent event) {
-        if (event.getProjectile() instanceof EnderPearl)
-            enforce(event.getPlayer(), CombatItemAction.ENDER_PEARLS, event);
+        if (!(event.getProjectile() instanceof EnderPearl)) return;
+        Player player = event.getPlayer();
+        UUID playerId = player.getUniqueId();
+        CombatItemAction action = CombatItemAction.ENDER_PEARLS;
+        Map<CombatItemAction, Long> active = cooldowns.activeCooldowns(playerId);
+        Long afterMobility = active.get(CombatItemAction.PEARLS_AFTER_MOBILITY);
+        if (afterMobility != null && !cooldowns.isBanned(playerId, action)) {
+            event.setCancelled(true);
+            long remaining = Math.max(afterMobility, active.getOrDefault(action, 0L));
+            showDenied(player, action,
+                new CombatItemCooldownManager.Result(CombatItemCooldownManager.Outcome.COOLDOWN, remaining));
+            return;
+        }
+        enforce(player, action, event);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -131,6 +143,17 @@ public final class CombatItemListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onLunge(EntityLungeEvent event) {
         if (event.getEntity() instanceof Player player) enforce(player, CombatItemAction.LUNGE, event);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void recordRiptide(PlayerRiptideEvent event) {
+        cooldowns.restart(event.getPlayer().getUniqueId(), CombatItemAction.PEARLS_AFTER_MOBILITY);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void recordLunge(EntityLungeEvent event) {
+        if (event.getEntity() instanceof Player player)
+            cooldowns.restart(player.getUniqueId(), CombatItemAction.PEARLS_AFTER_MOBILITY);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

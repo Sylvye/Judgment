@@ -31,6 +31,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockbukkit.mockbukkit.MockBukkit;
@@ -117,6 +118,64 @@ class CombatItemListenerTest {
         EntityDamageByEntityEvent smash = maceDamage(target, DamageType.MACE_SMASH);
         server.getPluginManager().callEvent(smash);
         assertTrue(smash.isCancelled());
+    }
+
+    @Test void successfulMobilityRefreshesPearlDelayWithoutStartingOrdinaryCooldown() {
+        var mobility = CombatItemAction.PEARLS_AFTER_MOBILITY;
+        var pearls = CombatItemAction.ENDER_PEARLS;
+        settings.set(CombatItemSettings.defaults().with(mobility, 2.0).with(pearls, 5.0));
+
+        server.getPluginManager().callEvent(new PlayerRiptideEvent(player, new ItemStack(Material.TRIDENT), new Vector()));
+        assertEquals(2_000L, manager.activeCooldowns(player.getUniqueId()).get(mobility));
+        assertTrue(launchPearl().isCancelled());
+        assertFalse(manager.activeCooldowns(player.getUniqueId()).containsKey(pearls));
+
+        now.addAndGet(1_000);
+        server.getPluginManager().callEvent(new EntityLungeEvent(player, 1));
+        assertEquals(2_000L, manager.activeCooldowns(player.getUniqueId()).get(mobility));
+        now.addAndGet(1_999);
+        assertTrue(launchPearl().isCancelled());
+        now.incrementAndGet();
+        assertFalse(launchPearl().isCancelled());
+        assertTrue(launchPearl().isCancelled());
+        assertEquals(5_000L, manager.activeCooldowns(player.getUniqueId()).get(pearls));
+    }
+
+    @Test void mobilityScopeAndCancelledAbilitiesAreIndependentOfOrdinaryPearlBan() {
+        var mobility = CombatItemAction.PEARLS_AFTER_MOBILITY;
+        var pearls = CombatItemAction.ENDER_PEARLS;
+        settings.set(CombatItemSettings.defaults().with(mobility, 2.0).with(CombatItemAction.LUNGE, -1.0));
+        inCombat.set(false);
+        server.getPluginManager().callEvent(new PlayerRiptideEvent(player, new ItemStack(Material.TRIDENT), new Vector()));
+        inCombat.set(true);
+        var cancelledLunge = new EntityLungeEvent(player, 1);
+        server.getPluginManager().callEvent(cancelledLunge);
+        assertTrue(cancelledLunge.isCancelled());
+        assertFalse(launchPearl().isCancelled());
+
+        server.getPluginManager().callEvent(new PlayerRiptideEvent(player, new ItemStack(Material.TRIDENT), new Vector()));
+        assertTrue(launchPearl().isCancelled());
+        inCombat.set(false);
+        manager.clearPlayersOutsideCombatAndSave();
+        assertFalse(launchPearl().isCancelled());
+        settings.set(settings.get().withScope(mobility, CombatItemScope.GLOBAL));
+        var cancelledRiptide = new PlayerRiptideEvent(player, new ItemStack(Material.TRIDENT), new Vector());
+        cancelledRiptide.setCancelled(true);
+        server.getPluginManager().callEvent(cancelledRiptide);
+        assertFalse(launchPearl().isCancelled());
+
+        server.getPluginManager().callEvent(new EntityLungeEvent(player, 1));
+        assertTrue(launchPearl().isCancelled());
+        settings.set(settings.get().with(pearls, -1).withScope(pearls, CombatItemScope.GLOBAL));
+        now.addAndGet(2_000);
+        assertTrue(launchPearl().isCancelled());
+    }
+
+    private PlayerLaunchProjectileEvent launchPearl() {
+        var event = new PlayerLaunchProjectileEvent(player, new ItemStack(Material.ENDER_PEARL),
+            world.spawn(world.getSpawnLocation(), EnderPearl.class));
+        server.getPluginManager().callEvent(event);
+        return event;
     }
 
     @Test void positiveWeaponRulesUseTheirConfiguredEnforcement() {
