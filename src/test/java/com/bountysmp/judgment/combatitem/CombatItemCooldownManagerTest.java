@@ -2,6 +2,8 @@ package com.bountysmp.judgment.combatitem;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -90,14 +92,16 @@ class CombatItemCooldownManagerTest {
         assertTrue(manager.attempt(player, CombatItemAction.MACE_SMASH).allowed());
     }
 
-    @Test void globalRulesApplyOutsideCombatAndSurviveReload() {
-        settings.set(new CombatItemSettings(Map.of(CombatItemAction.FIREWORKS, 20.0),
-            Map.of(CombatItemAction.FIREWORKS, CombatItemScope.GLOBAL)));
+    @ParameterizedTest
+    @EnumSource(value = CombatItemAction.class, names = {"FIREWORKS", "WIND_CHARGES"})
+    void globalRulesApplyOutsideCombatAndSurviveReload(CombatItemAction action) {
+        settings.set(new CombatItemSettings(Map.of(action, 20.0),
+            Map.of(action, CombatItemScope.GLOBAL)));
         CombatItemCooldownManager manager = manager(false);
-        assertTrue(manager.attempt(player, CombatItemAction.FIREWORKS).allowed());
-        assertEquals(20_000L, manager.attempt(player, CombatItemAction.FIREWORKS).remainingMillis());
+        assertTrue(manager.attempt(player, action).allowed());
+        assertEquals(20_000L, manager.attempt(player, action).remainingMillis());
         CombatItemCooldownManager reloaded = manager(false);
-        assertEquals(20_000L, reloaded.attempt(player, CombatItemAction.FIREWORKS).remainingMillis());
+        assertEquals(20_000L, reloaded.attempt(player, action).remainingMillis());
         reloaded.clearPvpCooldowns(player);
         assertFalse(reloaded.snapshot().isEmpty());
     }

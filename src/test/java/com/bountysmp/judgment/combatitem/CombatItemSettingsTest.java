@@ -36,6 +36,18 @@ class CombatItemSettingsTest {
         assertEquals(CombatItemScope.GLOBAL, loaded.scope(CombatItemAction.HARMING_ARROWS));
     }
 
+    @Test void windChargesDefaultSafelyAndLoadCooldownAndScope() {
+        YamlConfiguration config = new YamlConfiguration();
+        CombatItemSettings defaults = CombatItemSettings.fromConfig(config, Logger.getLogger("test"));
+        assertEquals(0.0, defaults.seconds(CombatItemAction.WIND_CHARGES));
+        assertEquals(CombatItemScope.PVP_ONLY, defaults.scope(CombatItemAction.WIND_CHARGES));
+        config.set("combat-item-cooldowns.wind-charges", 2.5);
+        config.set("combat-item-scopes.wind-charges", "global");
+        CombatItemSettings loaded = CombatItemSettings.fromConfig(config, Logger.getLogger("test"));
+        assertEquals(2.5, loaded.seconds(CombatItemAction.WIND_CHARGES));
+        assertEquals(CombatItemScope.GLOBAL, loaded.scope(CombatItemAction.WIND_CHARGES));
+    }
+
     @Test void landingToggleDefaultsOffAndSurvivesRuleUpdates() {
         YamlConfiguration config = new YamlConfiguration();
         assertFalse(CombatItemSettings.fromConfig(config, Logger.getLogger("test")).requireLanding());

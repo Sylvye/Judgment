@@ -7,6 +7,7 @@ import java.util.Set;
 public enum CombatItemAction {
     ELYTRA("elytra", "Elytra", Material.ELYTRA, false),
     FIREWORKS("fireworks", "Fireworks", Material.FIREWORK_ROCKET, false),
+    WIND_CHARGES("wind-charges", "Wind Charges", Material.WIND_CHARGE, false),
     ENDER_PEARLS("ender-pearls", "Ender Pearls", Material.ENDER_PEARL, false),
     PEARLS_AFTER_MOBILITY("ender-pearls-after-mobility", "Pearls After Riptide or Lunge", Material.TRIDENT, false),
     MACE_SMASH("mace-smash", "Mace Smash", Material.MACE, false),
@@ -39,6 +40,7 @@ public enum CombatItemAction {
 
     public Set<Material> nativeCooldownMaterials() {
         return switch (this) {
+            case WIND_CHARGES -> Set.of(Material.WIND_CHARGE);
             case MACE_SMASH -> Set.of(Material.MACE);
             case RIPTIDE -> Set.of(Material.TRIDENT);
             case FIREWORK_CROSSBOWS -> Set.of(Material.CROSSBOW);
@@ -49,6 +51,6 @@ public enum CombatItemAction {
     public boolean usesNativeCooldown() { return !nativeCooldownMaterials().isEmpty(); }
 
     public boolean requiresEventCooldownEnforcement() {
-        return this == MACE_SMASH;
+        return this == MACE_SMASH || this == WIND_CHARGES;
     }
 }

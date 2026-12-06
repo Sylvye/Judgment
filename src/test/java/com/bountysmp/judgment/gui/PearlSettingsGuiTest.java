@@ -65,6 +65,31 @@ class PearlSettingsGuiTest {
         }
     }
 
+    @Test void windChargeMenuEditsCooldownBanAndScopeAndPersists() {
+        ServerMock server = MockBukkit.mock();
+        try {
+            JudgmentPlugin plugin = MockBukkit.load(JudgmentPlugin.class);
+            PlayerMock admin = server.addPlayer();
+            admin.setOp(true);
+            assertTrue(server.dispatchCommand(admin, "judgment settings"));
+            click(server, admin, 14, ClickType.LEFT);
+            assertEquals(org.bukkit.Material.WIND_CHARGE,
+                admin.getOpenInventory().getTopInventory().getItem(24).getType());
+            click(server, admin, 24, ClickType.RIGHT);
+            click(server, admin, 24, ClickType.LEFT);
+            chat(server, admin, "2.5");
+            assertEquals(2.5, plugin.getConfig().getDouble("combat-item-cooldowns.wind-charges"));
+            click(server, admin, 24, ClickType.LEFT);
+            chat(server, admin, "-1");
+            plugin.reloadConfig();
+            CombatItemSettings rules = CombatItemSettings.fromConfig(plugin.getConfig(), plugin.getLogger());
+            assertEquals(-1.0, rules.seconds(CombatItemAction.WIND_CHARGES));
+            assertEquals(CombatItemScope.GLOBAL, rules.scope(CombatItemAction.WIND_CHARGES));
+        } finally {
+            MockBukkit.unmock();
+        }
+    }
+
     private static void click(ServerMock server, PlayerMock admin, int slot, ClickType type) {
         var event = new InventoryClickEvent(admin.getOpenInventory(), InventoryType.SlotType.CONTAINER,
             slot, type, InventoryAction.PICKUP_ALL);

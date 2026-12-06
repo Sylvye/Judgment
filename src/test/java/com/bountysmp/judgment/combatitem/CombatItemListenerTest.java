@@ -178,6 +178,55 @@ class CombatItemListenerTest {
         return event;
     }
 
+    private PlayerLaunchProjectileEvent launchWindCharge() {
+        var event = new PlayerLaunchProjectileEvent(player, new ItemStack(Material.WIND_CHARGE),
+            world.spawn(world.getSpawnLocation(), WindCharge.class));
+        server.getPluginManager().callEvent(event);
+        return event;
+    }
+
+    @Test void windChargeBansRespectScopeAndCancelledLaunchesAreIgnored() {
+        assertTrue(launchWindCharge().isCancelled());
+        inCombat.set(false);
+        assertFalse(launchWindCharge().isCancelled());
+        settings.set(settings.get().withScope(CombatItemAction.WIND_CHARGES, CombatItemScope.GLOBAL));
+        assertTrue(launchWindCharge().isCancelled());
+        settings.set(CombatItemSettings.defaults().with(CombatItemAction.WIND_CHARGES, 2));
+        inCombat.set(true);
+        var cancelled = new PlayerLaunchProjectileEvent(player, new ItemStack(Material.WIND_CHARGE),
+            world.spawn(world.getSpawnLocation(), WindCharge.class));
+        cancelled.setCancelled(true);
+        server.getPluginManager().callEvent(cancelled);
+        assertFalse(manager.activeCooldowns(player.getUniqueId()).containsKey(CombatItemAction.WIND_CHARGES));
+        assertEquals(0, player.getCooldown(Material.WIND_CHARGE));
+    }
+
+    @Test void windChargeCooldownBlocksRepeatLaunchesAndRestoresVanillaIndicator() {
+        settings.set(CombatItemSettings.defaults().with(CombatItemAction.WIND_CHARGES, 2.5));
+        assertFalse(launchWindCharge().isCancelled());
+        assertEquals(50, player.getCooldown(Material.WIND_CHARGE));
+        player.setCooldown(Material.WIND_CHARGE, 10); // Simulate vanilla's post-launch cooldown.
+        now.addAndGet(50);
+        server.getScheduler().performOneTick();
+        assertEquals(49, player.getCooldown(Material.WIND_CHARGE));
+        assertTrue(launchWindCharge().isCancelled());
+        now.addAndGet(2_450);
+        nativeCooldowns.refresh(player);
+        assertEquals(0, player.getCooldown(Material.WIND_CHARGE));
+        assertFalse(launchWindCharge().isCancelled());
+        inCombat.set(false);
+        nativeCooldowns.refresh(player);
+        assertEquals(0, player.getCooldown(Material.WIND_CHARGE));
+    }
+
+    @Test void unrestrictedWindChargesPreserveVanillaCooldown() {
+        settings.set(CombatItemSettings.defaults());
+        assertFalse(launchWindCharge().isCancelled());
+        player.setCooldown(Material.WIND_CHARGE, 10);
+        server.getScheduler().performOneTick();
+        assertEquals(9, player.getCooldown(Material.WIND_CHARGE));
+    }
+
     @Test void positiveWeaponRulesUseTheirConfiguredEnforcement() {
         settings.set(CombatItemSettings.defaults()
             .with(CombatItemAction.MACE_SMASH, 1.01)

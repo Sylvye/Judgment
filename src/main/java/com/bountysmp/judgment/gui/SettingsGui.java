@@ -63,9 +63,9 @@ public final class SettingsGui {
     private static final String PEARL_MOBILITY_PROMPT = "Enter a nonnegative cooldown in seconds, 0 to disable, or cancel.";
     private static final CombatItemAction[] MANAGED_ACTIONS = {
         CombatItemAction.ELYTRA, CombatItemAction.FIREWORKS, CombatItemAction.MACE_SMASH, CombatItemAction.RIPTIDE, CombatItemAction.LUNGE,
-        CombatItemAction.FIREWORK_CROSSBOWS, CombatItemAction.HARMING_ARROWS
+        CombatItemAction.FIREWORK_CROSSBOWS, CombatItemAction.HARMING_ARROWS, CombatItemAction.WIND_CHARGES
     };
-    private static final int[] MANAGED_SLOTS = {11, 12, 14, 15, 16, 22, 23};
+    private static final int[] MANAGED_SLOTS = {11, 12, 14, 15, 16, 22, 23, 24};
     private static final CombatItemAction[] EXPLOSIVE_ACTIONS = {
         CombatItemAction.TNT, CombatItemAction.TNT_MINECARTS, CombatItemAction.BEDS,
         CombatItemAction.RESPAWN_ANCHORS, CombatItemAction.END_CRYSTALS

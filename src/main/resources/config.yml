@@ -46,6 +46,7 @@ combat-item-cooldowns:
   lunge: 0
   firework-crossbows: 0
   harming-arrows: 0
+  wind-charges: 0
   tnt: 0
   tnt-minecarts: 0
   beds: 0
@@ -63,6 +64,7 @@ combat-item-scopes:
   lunge: pvp
   firework-crossbows: pvp
   harming-arrows: pvp
+  wind-charges: pvp
   tnt: pvp
   tnt-minecarts: pvp
   beds: pvp

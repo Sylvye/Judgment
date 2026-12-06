@@ -51,9 +51,11 @@ and Nether toggle locks. Duration changes affect existing waits. Enter `24h`, `1
 
 The **Combat Rules** submenu separates managed items and abilities from explosives. It
 controls elytra entry, elytra firework boosts, ender pearls, mace smashes, riptide,
-spear lunges, firework-loaded crossbows, harming arrows, and placement of TNT, TNT minecarts, beds,
+spear lunges, firework-loaded crossbows, harming arrows, wind charges, and placement of TNT, TNT minecarts, beds,
 respawn anchors, and end crystals. Firework crossbows have a separate rule: positive
 values start their cooldown when fired, while `-1` prevents loading fireworks.
+Player-thrown wind charges use the `wind-charges` rule, with the vanilla item cooldown
+overlay showing configured cooldowns. Dispenser and breeze projectiles are unaffected.
 Harming I and II arrows share the `harming-arrows` rule and cooldown across bows and
 crossbows. It applies when fired, including preloaded crossbows and custom arrows with
 instant-damage effects. A Multishot volley counts as one use. Bans and cooldowns block
@@ -315,6 +317,7 @@ combat-item-cooldowns:
   lunge: 0
   firework-crossbows: 0
   harming-arrows: 0
+  wind-charges: 0
   tnt: 0
   tnt-minecarts: 0
   beds: 0
@@ -330,6 +333,7 @@ combat-item-scopes:
   lunge: pvp
   firework-crossbows: pvp
   harming-arrows: pvp
+  wind-charges: pvp
   tnt: pvp
   tnt-minecarts: pvp
   beds: pvp

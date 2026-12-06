@@ -19,6 +19,7 @@ import org.bukkit.Tag;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Firework;
+import org.bukkit.entity.WindCharge;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.minecart.ExplosiveMinecart;
 import org.bukkit.event.Cancellable;
@@ -84,6 +85,10 @@ public final class CombatItemListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onProjectile(PlayerLaunchProjectileEvent event) {
+        if (event.getProjectile() instanceof WindCharge) {
+            enforce(event.getPlayer(), CombatItemAction.WIND_CHARGES, event);
+            return;
+        }
         if (!(event.getProjectile() instanceof EnderPearl)) return;
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
@@ -98,6 +103,16 @@ public final class CombatItemListener implements Listener {
             return;
         }
         enforce(player, action, event);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void synchronizeWindChargeCooldown(PlayerLaunchProjectileEvent event) {
+        if (!(event.getProjectile() instanceof WindCharge)) return;
+        Player player = event.getPlayer();
+        // Vanilla applies its own cooldown after the launch event returns.
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) applyActiveNativeCooldown(player, CombatItemAction.WIND_CHARGES);
+        });
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
